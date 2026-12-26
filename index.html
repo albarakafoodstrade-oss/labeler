@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>تصنيف صور البشرة</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;overscroll-behavior:none}
+  body{
+    background:#0f1115;color:#eef1f5;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Arabic","Segoe UI",Tahoma,"Noto Naskh Arabic","Noto Sans Arabic",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    touch-action:manipulation;
+    user-select:none;
+  }
+  #app{display:flex;flex-direction:column;height:100dvh;height:100vh}
+
+  header{flex:0 0 auto;padding:10px 14px 8px;background:#0f1115}
+  .toprow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .counter{font-size:15px;font-weight:600;letter-spacing:.2px;color:#cfd6e0}
+  .counter b{color:#fff;font-weight:700}
+  .mini{
+    font-size:13px;color:#9aa4b2;background:#181c23;border:1px solid #262c36;
+    border-radius:999px;padding:6px 12px;min-height:34px
+  }
+  .mini:active{background:#212733}
+  .bar{height:3px;border-radius:3px;background:#1d222b;margin-top:8px;overflow:hidden}
+  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3d8bfd,#6ee7b7);border-radius:3px;transition:width .25s ease}
+
+  #stage{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:0 10px;background:#0b0d11}
+  #photo{
+    max-width:100%;max-height:100%;width:auto;height:auto;display:block;
+    object-fit:contain;border-radius:12px;opacity:0;transition:opacity .18s ease;
+    background:#0b0d11;
+  }
+  #photo.ready{opacity:1}
+  .spinner{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none
+  }
+  .spinner i{
+    width:26px;height:26px;border-radius:50%;border:2px solid #2a313c;border-top-color:#5b9dff;
+    animation:spin .8s linear infinite;display:block
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #err{
+    position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;text-align:center;padding:24px;background:#0b0d11
+  }
+  #err p{margin:0;font-size:16px;line-height:1.6;color:#d7dde6}
+  #err small{color:#8b95a3;font-size:13px}
+  #err .row{display:flex;gap:10px;margin-top:4px}
+
+  .chips{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 10px 4px}
+  .chip{
+    appearance:none;border:1px solid #2a313c;background:#171b22;color:#e7ebf1;
+    font-size:15px;font-weight:600;font-family:inherit;border-radius:13px;
+    padding:13px 6px;min-height:50px;line-height:1.2;transition:background .12s,border-color .12s,transform .08s;
+  }
+  .chip:active{transform:scale(.97)}
+  .chip[aria-pressed="true"]{background:#2f6bd8;border-color:#4b86ee;color:#fff}
+  .chip[aria-pressed="true"].calm{background:#2b7a5b;border-color:#3fa87c}
+
+  footer{flex:0 0 auto;display:flex;gap:8px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+  .btn{
+    appearance:none;font-family:inherit;font-size:16px;font-weight:700;border-radius:14px;
+    border:1px solid #2a313c;background:#171b22;color:#dfe5ee;min-height:54px;padding:0 12px;
+    transition:transform .08s,opacity .12s
+  }
+  .btn:active{transform:scale(.98)}
+  .btn.primary{flex:2 1 0;background:#2f6bd8;border-color:#4b86ee;color:#fff}
+  .btn.primary:disabled{opacity:.35}
+  .btn.ghost{flex:1 1 0;color:#aab4c2}
+  .btn.ghost:disabled{opacity:.3}
+  .btn.export{background:#2b7a5b;border-color:#3fa87c;color:#fff;min-height:56px;width:100%}
+
+  #hint{
+    flex:0 0 auto;margin:0 10px 6px;padding:9px 12px;border-radius:12px;
+    background:#151a21;border:1px solid #232a34;color:#a9b3c1;font-size:12.5px;line-height:1.5
+  }
+
+  #done{
+    position:fixed;inset:0;background:#0f1115;display:none;flex-direction:column;
+    padding:calc(18px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+    overflow:auto;z-index:5
+  }
+  #done.show{display:flex}
+  #done h2{margin:0 0 4px;font-size:21px}
+  #done .sub{color:#98a2b0;font-size:14px;margin-bottom:16px}
+  .stat{display:flex;justify-content:space-between;padding:12px 14px;background:#161b22;border:1px solid #232a34;border-radius:12px;margin-bottom:8px;font-size:15px}
+  .stat b{font-weight:700}
+  .rows{margin:6px 0 14px}
+  .lrow{margin-bottom:9px}
+  .lrow .lab{display:flex;justify-content:space-between;font-size:14px;color:#cdd4de;margin-bottom:4px}
+  .lrow .track{height:6px;background:#1b212a;border-radius:4px;overflow:hidden}
+  .lrow .track>i{display:block;height:100%;background:#3d8bfd;border-radius:4px}
+  .endbtns{display:flex;gap:10px;margin-top:6px}
+  .endbtns .btn{flex:1}
+  .note{color:#7f8a99;font-size:12px;line-height:1.6;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="toprow">
+      <div class="counter" id="counter">…</div>
+      <button class="mini" id="summaryBtn">الملخص</button>
+    </div>
+    <div class="bar"><i id="barFill"></i></div>
+  </header>
+
+  <div id="stage">
+    <img id="photo" alt="صورة للتصنيف">
+    <div class="spinner" id="spin"><i></i></div>
+    <div id="err">
+      <p>الصورة مش راضية تتحمل</p>
+      <small>يمكن النت قطع، أو الصورة نفسها مش متاحة</small>
+      <div class="row">
+        <button class="btn ghost" id="retry">حاول تاني</button>
+        <button class="btn" id="errSkip">تخطي</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="chips" id="chips"></div>
+  <div id="hint">اختار الحالة اللي في الصورة — تقدر تختار أكتر من واحدة — وبعدين «التالي».</div>
+
+  <footer>
+    <button class="btn ghost" id="undo">تراجع</button>
+    <button class="btn ghost" id="skip">تخطي</button>
+    <button class="btn primary" id="next">التالي</button>
+  </footer>
+</div>
+
+<div id="done">
+  <h2>الملخص</h2>
+  <div class="sub" id="doneSub"></div>
+  <div class="stat"><span>صور اتسمّت</span><b id="nLabeled">٠</b></div>
+  <div class="stat"><span>صور اتخطّت</span><b id="nSkipped">٠</b></div>
+  <div class="rows" id="labelRows"></div>
+  <button class="btn export" id="exportBtn">تصدير ملف JSON</button>
+  <div class="endbtns"><button class="btn ghost" id="backBtn">رجوع للتصنيف</button></div>
+  <p class="note">الملف بينزل على الموبايل باسم <span dir="ltr">skin-labels-YYYY-MM-DD.json</span> وفيه: اسم الملف، اللينك، الحالات اللي اخترتها، ووقت التسمية.</p>
+</div>
+
+<script id="data" type="application/json">[{"f":"PMC4966398__IJD-61-403-g004.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4966398.1/IJD-61-403-g004.jpg"},{"f":"PMC3969674__IJD-59-151-g006.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3969674.1/IJD-59-151-g006.jpg"},{"f":"PMC4457262__gox-3-e399-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4457262.1/gox-3-e399-g003.jpg"},{"f":"PMC11927987__IDOJ-16-304-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11927987.1/IDOJ-16-304-g003.jpg"},{"f":"PMC4318060__IJD-60-33-g011.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4318060.1/IJD-60-33-g011.jpg"},{"f":"PMC5707865__IDOJ-8-525-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5707865.1/IDOJ-8-525-g001.jpg"},{"f":"PMC3560162__JCAS-5-229-g010.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3560162.1/JCAS-5-229-g010.jpg"},{"f":"PMC12921381__JOCD-25-e70767-g008.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12921381.1/JOCD-25-e70767-g008.jpg"},{"f":"PMC5193213__abd-91-06-0860-g01.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5193213.1/abd-91-06-0860-g01.jpg"},{"f":"PMC5418754__gr2.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5418754.1/gr2.jpg"},{"f":"PMC4069656__ad-26-401-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4069656.1/ad-26-401-g001.jpg"},{"f":"PMC3969674__IJD-59-151-g007.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3969674.1/IJD-59-151-g007.jpg"},{"f":"PMC11588828__266_2024_4332_Fig3_HTML.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11588828.1/266_2024_4332_Fig3_HTML.jpg"},{"f":"PMC5726684__abd-92-05-s1-0076-g02.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5726684.1/abd-92-05-s1-0076-g02.jpg"},{"f":"PMC4228635__IDOJ-5-426-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4228635.1/IDOJ-5-426-g001.jpg"},{"f":"PMC11980723__JCAS-18-127-g007.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11980723.1/JCAS-18-127-g007.jpg"},{"f":"PMC3969674__IJD-59-151-g014.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3969674.1/IJD-59-151-g014.jpg"},{"f":"PMC12991301__CCID-19-585317-g0001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12991301.1/CCID-19-585317-g0001.jpg"},{"f":"PMC7605888__gox-8-e2802-g011.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC7605888.1/gox-8-e2802-g011.jpg"},{"f":"PMC6233006__IDOJ-9-462-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6233006.1/IDOJ-9-462-g001.jpg"},{"f":"PMC11980723__JCAS-18-127-g006.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11980723.1/JCAS-18-127-g006.jpg"},{"f":"PMC3673384__IDOJ-4-147-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3673384.1/IDOJ-4-147-g002.jpg"},{"f":"PMC3969667__IJD-59-107-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3969667.1/IJD-59-107-g003.jpg"},{"f":"PMC6388783__ccid-12-141Fig11.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6388783.1/ccid-12-141Fig11.jpg"},{"f":"PMC5419061__gr5.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5419061.1/gr5.jpg"},{"f":"PMC3800292__JCAS-6-158-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3800292.1/JCAS-6-158-g002.jpg"},{"f":"PMC8061487__IJD-66-60-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC8061487.1/IJD-66-60-g002.jpg"},{"f":"PMC4211523__dr-2011-2-e30-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4211523.1/dr-2011-2-e30-g001.jpg"},{"f":"PMC12597652__cureus-0017-00000094304-i01.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12597652.1/cureus-0017-00000094304-i01.jpg"},{"f":"PMC10999196__CCID-17-763-g0002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC10999196.1/CCID-17-763-g0002.jpg"},{"f":"PMC12679482__CCR3-13-e71558-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12679482.1/CCR3-13-e71558-g002.jpg"},{"f":"PMC6635208__gox-7-e2075-g013.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6635208.1/gox-7-e2075-g013.jpg"},{"f":"PMC5418751__gr5.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5418751.1/gr5.jpg"},{"f":"PMC3969674__IJD-59-151-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3969674.1/IJD-59-151-g003.jpg"},{"f":"PMC11671074__gox-12-e6360-g008.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11671074.1/gox-12-e6360-g008.jpg"},{"f":"PMC12905022__JOCD-25-e70736-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12905022.1/JOCD-25-e70736-g002.jpg"},{"f":"PMC4323707__abd-90-01-0111-g01.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4323707.1/abd-90-01-0111-g01.jpg"},{"f":"PMC13023773__gox-14-e7561-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC13023773.1/gox-14-e7561-g001.jpg"},{"f":"PMC11754354__10103_2024_4270_Fig2_HTML.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11754354.1/10103_2024_4270_Fig2_HTML.jpg"},{"f":"PMC7278291__10.1177_2050313X20929798-fig4.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC7278291.1/10.1177_2050313X20929798-fig4.jpg"},{"f":"PMC11335046__IJT-15-208-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11335046.1/IJT-15-208-g001.jpg"},{"f":"PMC12828063__CCR3-14-e71434-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12828063.1/CCR3-14-e71434-g003.jpg"},{"f":"PMC12153412__LSM-57-373-g005.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12153412.1/LSM-57-373-g005.jpg"},{"f":"PMC7818118__JOCD-20-75-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC7818118.1/JOCD-20-75-g003.jpg"},{"f":"PMC6984046__IJT-11-238-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6984046.1/IJT-11-238-g001.jpg"},{"f":"PMC5419061__gr6.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5419061.1/gr6.jpg"},{"f":"PMC10078707__JOCD-22-335-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC10078707.1/JOCD-22-335-g002.jpg"},{"f":"PMC12641590__JOCD-24-e70534-g005.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12641590.1/JOCD-24-e70534-g005.jpg"},{"f":"PMC12270774__gr1.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12270774.1/gr1.jpg"},{"f":"PMC6374711__gr12.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6374711.1/gr12.jpg"},{"f":"PMC7087047__yjbm_93_1_45_g01.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC7087047.1/yjbm_93_1_45_g01.jpg"},{"f":"PMC5706369__12895_2017_66_Fig1_HTML.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5706369.1/12895_2017_66_Fig1_HTML.jpg"},{"f":"PMC10614658__CCID-16-3077-g0001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC10614658.1/CCID-16-3077-g0001.jpg"},{"f":"PMC9455118__IJD-67-179-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC9455118.1/IJD-67-179-g001.jpg"},{"f":"PMC5706369__12895_2017_66_Fig2_HTML.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5706369.1/12895_2017_66_Fig2_HTML.jpg"},{"f":"PMC13019006__JOCD-25-e70783-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC13019006.1/JOCD-25-e70783-g001.jpg"},{"f":"PMC12339091__dp1503a5235g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12339091.1/dp1503a5235g001.jpg"},{"f":"PMC13403095__JOCD-25-e71102-g004.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC13403095.1/JOCD-25-e71102-g004.jpg"},{"f":"PMC6374710__gr1.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6374710.1/gr1.jpg"},{"f":"PMC13056461__gox-14-e7612-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC13056461.1/gox-14-e7612-g001.jpg"},{"f":"PMC11776446__LSM-57-15-g005.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11776446.1/LSM-57-15-g005.jpg"},{"f":"PMC12063787__gox-13-e6600-g011.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12063787.1/gox-13-e6600-g011.jpg"},{"f":"PMC4008055__abd-89-02-0250-g01.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4008055.1/abd-89-02-0250-g01.jpg"},{"f":"PMC3800292__JCAS-6-158-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3800292.1/JCAS-6-158-g001.jpg"},{"f":"PMC13381811__JOCD-25-e70778-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC13381811.1/JOCD-25-e70778-g003.jpg"},{"f":"PMC6128161__JCAS-11-51-g012.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6128161.1/JCAS-11-51-g012.jpg"},{"f":"PMC11776446__LSM-57-15-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11776446.1/LSM-57-15-g001.jpg"},{"f":"PMC12641590__JOCD-24-e70534-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12641590.1/JOCD-24-e70534-g001.jpg"},{"f":"PMC11736088__JOCD-24-e16776-g005.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11736088.1/JOCD-24-e16776-g005.jpg"},{"f":"PMC12063787__gox-13-e6600-g010.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12063787.1/gox-13-e6600-g010.jpg"},{"f":"PMC6128161__JCAS-11-51-g013.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6128161.1/JCAS-11-51-g013.jpg"},{"f":"PMC7672395__gr1.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC7672395.1/gr1.jpg"},{"f":"PMC5336436__13555_2017_173_Fig1_HTML.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5336436.1/13555_2017_173_Fig1_HTML.jpg"},{"f":"PMC4601414__IJD-60-470-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4601414.1/IJD-60-470-g002.jpg"},{"f":"PMC12419704__IDOJ-16-819-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12419704.1/IDOJ-16-819-g001.jpg"},{"f":"PMC7247634__IDOJ-11-263-g007.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC7247634.1/IDOJ-11-263-g007.jpg"},{"f":"PMC12704028__JOCD-24-e70593-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12704028.1/JOCD-24-e70593-g001.jpg"},{"f":"PMC11259539__SRT-30-e13856-g004.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11259539.1/SRT-30-e13856-g004.jpg"},{"f":"PMC11346820__cureus-0016-00000065517-i04.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11346820.1/cureus-0016-00000065517-i04.jpg"},{"f":"PMC8423205__JCAS-14-233-g006.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC8423205.1/JCAS-14-233-g006.jpg"},{"f":"PMC12486738__12886_2025_4364_Fig2_HTML.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12486738.1/12886_2025_4364_Fig2_HTML.jpg"},{"f":"PMC4830169__IJT-8-26-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4830169.1/IJT-8-26-g001.jpg"},{"f":"PMC9069907__IJT-14-68-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC9069907.1/IJT-14-68-g001.jpg"},{"f":"PMC9701888__CCR3-10-e6458-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC9701888.1/CCR3-10-e6458-g003.jpg"},{"f":"PMC6072654__gr1.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6072654.1/gr1.jpg"},{"f":"PMC12486738__12886_2025_4364_Fig1_HTML.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12486738.1/12886_2025_4364_Fig1_HTML.jpg"},{"f":"PMC11596443__gox-12-e6325-g007.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11596443.1/gox-12-e6325-g007.jpg"},{"f":"PMC10256415__gox-11-e5045-g009.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC10256415.1/gox-11-e5045-g009.jpg"},{"f":"PMC11952711__IJD-70-115b-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11952711.1/IJD-70-115b-g003.jpg"},{"f":"PMC3081491__JCAS-4-61-g008.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC3081491.1/JCAS-4-61-g008.jpg"},{"f":"PMC6677779__gr1.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC6677779.1/gr1.jpg"},{"f":"PMC12333736__gox-13-e7071-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12333736.1/gox-13-e7071-g001.jpg"},{"f":"PMC4859240__gox-4-e681-g003.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4859240.1/gox-4-e681-g003.jpg"},{"f":"PMC9455111__IJD-67-204b-g005.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC9455111.1/IJD-67-204b-g005.jpg"},{"f":"PMC10451097__cureus-0015-00000042477-i01.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC10451097.1/cureus-0015-00000042477-i01.jpg"},{"f":"PMC12621478__gr2.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC12621478.1/gr2.jpg"},{"f":"PMC5732664__gox-5-e1551-g002.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5732664.1/gox-5-e1551-g002.jpg"},{"f":"PMC5732664__gox-5-e1551-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC5732664.1/gox-5-e1551-g001.jpg"},{"f":"PMC8856587__gox-10-e3972-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC8856587.1/gox-10-e3972-g001.jpg"},{"f":"PMC9455111__IJD-67-204b-g006.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC9455111.1/IJD-67-204b-g006.jpg"},{"f":"PMC9455111__IJD-67-204b-g007.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC9455111.1/IJD-67-204b-g007.jpg"},{"f":"PMC10092177__JOCD-22-439-g004.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC10092177.1/JOCD-22-439-g004.jpg"},{"f":"PMC4956860__gox-4-e748-g009.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC4956860.1/gox-4-e748-g009.jpg"},{"f":"PMC13300612__gox-14-e7886-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC13300612.1/gox-14-e7886-g001.jpg"},{"f":"PMC7992473__ad-30-522-g005.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC7992473.1/ad-30-522-g005.jpg"},{"f":"PMC8488419__cde-0013-0190-g01.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC8488419.1/cde-0013-0190-g01.jpg"},{"f":"PMC11259395__gox-12-e5984-g001.jpg","u":"https://pmc-oa-opendata.s3.amazonaws.com/PMC11259395.1/gox-12-e5984-g001.jpg"}]</script>
+<script>
+(function(){
+  "use strict";
+  var DATA = JSON.parse(document.getElementById('data').textContent);
+  var KEY = 'skin-labeler-v1';
+  var LABELS = [
+    ['acne','حبوب'],['pigmentation','تصبغات'],['wrinkles','خطوط'],
+    ['pores','مسام'],['dark_circles','هالات'],['oily','دهنية'],
+    ['redness','احمرار'],['clear','سليمة'],['unclear','مش واضحة']
+  ];
+  var AR = {};
+  LABELS.forEach(function(p){ AR[p[0]] = p[1]; });
+  var CALM = {clear:1, unclear:1};
+
+  function ar(n){ return String(n).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
+
+  var S = { i:0, drafts:{}, done:{}, skipped:[] };
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw) {
+      var p = JSON.parse(raw);
+      if (p && typeof p === 'object') {
+        S.i = (p.i|0) || 0;
+        S.drafts = p.drafts || {};
+        S.done = p.done || {};
+        S.skipped = Array.isArray(p.skipped) ? p.skipped : [];
+      }
+    }
+  } catch(e) {}
+  if (S.i < 0) S.i = 0;
+
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {}
+  }
+
+  var el = {
+    counter: document.getElementById('counter'),
+    bar: document.getElementById('barFill'),
+    photo: document.getElementById('photo'),
+    spin: document.getElementById('spin'),
+    err: document.getElementById('err'),
+    chips: document.getElementById('chips'),
+    hint: document.getElementById('hint'),
+    next: document.getElementById('next'),
+    skip: document.getElementById('skip'),
+    undo: document.getElementById('undo'),
+    done: document.getElementById('done'),
+    doneSub: document.getElementById('doneSub'),
+    nLabeled: document.getElementById('nLabeled'),
+    nSkipped: document.getElementById('nSkipped'),
+    labelRows: document.getElementById('labelRows'),
+    summaryBtn: document.getElementById('summaryBtn'),
+    exportBtn: document.getElementById('exportBtn'),
+    backBtn: document.getElementById('backBtn'),
+    retry: document.getElementById('retry'),
+    errSkip: document.getElementById('errSkip')
+  };
+
+  var cur = [];      // selection for the visible image
+  var loadingFor = -1;
+
+  function current(){ return DATA[S.i]; }
+
+  function selectionFor(item){
+    if (!item) return [];
+    var f = item.f;
+    if (S.drafts[f]) return S.drafts[f].slice();
+    if (S.done[f]) return S.done[f].labels.slice();
+    return [];
+  }
+
+  function buzz(ms){
+    if (navigator.vibrate) { try { navigator.vibrate(ms); } catch(e){} }
+  }
+
+  function paintChips(){
+    var kids = el.chips.children;
+    for (var k=0;k<kids.length;k++){
+      var key = kids[k].getAttribute('data-k');
+      kids[k].setAttribute('aria-pressed', cur.indexOf(key) >= 0 ? 'true' : 'false');
+    }
+    el.next.disabled = cur.length === 0;
+  }
+
+  function buildChips(){
+    LABELS.forEach(function(p){
+      var b = document.createElement('button');
+      b.className = 'chip' + (CALM[p[0]] ? ' calm' : '');
+      b.type = 'button';
+      b.setAttribute('data-k', p[0]);
+      b.setAttribute('aria-pressed','false');
+      b.textContent = p[1];
+      b.addEventListener('click', function(){ toggle(p[0]); });
+      el.chips.appendChild(b);
+    });
+  }
+
+  function toggle(key){
+    var at = cur.indexOf(key);
+    if (at >= 0) {
+      cur.splice(at,1);
+    } else {
+      if (CALM[key]) {
+        cur = [key];
+      } else {
+        cur = cur.filter(function(k){ return !CALM[k]; });
+        cur.push(key);
+      }
+    }
+    var f = current().f;
+    if (cur.length) S.drafts[f] = cur.slice();
+    else delete S.drafts[f];
+    save();
+    paintChips();
+    buzz(8);
+  }
+
+  function showError(msg){
+    el.spin.style.display = 'none';
+    el.photo.classList.remove('ready');
+    el.err.style.display = 'flex';
+    el.err.querySelector('p').textContent = msg || 'الصورة مش راضية تتحمل';
+  }
+
+  function hideError(){
+    el.err.style.display = 'none';
+  }
+
+  function loadImage(){
+    var item = current();
+    if (!item) { showDone(); return; }
+    var my = S.i;
+    loadingFor = my;
+    el.photo.classList.remove('ready');
+    el.spin.style.display = 'flex';
+    hideError();
+    var img = new Image();
+    img.onload = function(){
+      if (loadingFor !== my) return;
+      el.photo.src = img.src;
+      el.photo.classList.add('ready');
+      el.spin.style.display = 'none';
+      hideError();
+    };
+    img.onerror = function(){
+      if (loadingFor !== my) return;
+      el.spin.style.display = 'none';
+      el.photo.removeAttribute('src');
+      showError('الصورة مش راضية تتحمل');
+    };
+    img.src = item.u;
+    el.photo.onerror = function(){ showError('الصورة مش راضية تتحمل'); };
+    // preload the next one
+    var nx = DATA[S.i + 1];
+    if (nx) { var pre = new Image(); pre.src = nx.u; }
+  }
+
+  function render(){
+    if (S.i >= DATA.length) { showDone(); return; }
+    el.done.classList.remove('show');
+    el.counter.innerHTML = '<b>' + ar(S.i+1) + '</b> من ' + ar(DATA.length);
+    el.bar.style.width = ((S.i) / DATA.length * 100).toFixed(2) + '%';
+    el.undo.disabled = S.i === 0;
+    cur = selectionFor(current());
+    paintChips();
+    if (S.i > 0) el.hint.style.display = 'none';
+    loadImage();
+  }
+
+  function commit(){
+    if (!cur.length) return;
+    var item = current();
+    S.done[item.f] = { labels: cur.slice(), ts: new Date().toISOString() };
+    delete S.drafts[item.f];
+    var si = S.skipped.indexOf(item.f);
+    if (si >= 0) S.skipped.splice(si,1);
+    S.i++;
+    save();
+    buzz(12);
+    render();
+  }
+
+  function skip(){
+    var item = current();
+    delete S.drafts[item.f];
+    if (S.skipped.indexOf(item.f) < 0) S.skipped.push(item.f);
+    S.i++;
+    save();
+    buzz(12);
+    render();
+  }
+
+  function undo(){
+    if (S.i === 0) return;
+    S.i--;
+    save();
+    render();
+  }
+
+  function counts(){
+    var per = {}; LABELS.forEach(function(p){ per[p[0]] = 0; });
+    var n = 0;
+    Object.keys(S.done).forEach(function(f){
+      var d = S.done[f];
+      if (!d || !d.labels || !d.labels.length) return;
+      n++;
+      d.labels.forEach(function(k){ if (per[k] != null) per[k]++; });
+    });
+    return { n:n, per:per };
+  }
+
+  function showDone(){
+    var c = counts();
+    el.doneSub.textContent = 'خلصت ' + ar(c.n) + ' صورة من ' + ar(DATA.length) + '.';
+    el.nLabeled.textContent = ar(c.n);
+    el.nSkipped.textContent = ar(S.skipped.length);
+    el.labelRows.innerHTML = '';
+    var max = 1;
+    LABELS.forEach(function(p){ if (c.per[p[0]] > max) max = c.per[p[0]]; });
+    LABELS.forEach(function(p){
+      var v = c.per[p[0]];
+      var row = document.createElement('div');
+      row.className = 'lrow';
+      row.innerHTML = '<div class="lab"><span>' + p[1] + '</span><b>' + ar(v) + '</b></div>' +
+        '<div class="track"><i style="width:' + (v/max*100).toFixed(1) + '%"></i></div>';
+      el.labelRows.appendChild(row);
+    });
+    el.done.classList.add('show');
+  }
+
+  function exportJson(){
+    var items = [];
+    DATA.forEach(function(it){
+      var d = S.done[it.f];
+      if (!d || !d.labels || !d.labels.length) return;
+      items.push({
+        filename: it.f,
+        url: it.u,
+        labels: d.labels.slice(),
+        labels_ar: d.labels.map(function(k){ return AR[k] || k; }),
+        timestamp: d.ts
+      });
+    });
+    var out = {
+      exported_at: new Date().toISOString(),
+      total_images: DATA.length,
+      labeled_count: items.length,
+      label_counts: counts().per,
+      labels: LABELS.map(function(p){ return {key:p[0], ar:p[1]}; }),
+      items: items
+    };
+    var blob = new Blob([JSON.stringify(out, null, 2)], {type:'application/json'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var d = new Date();
+    var pad = function(n){ return (n<10?'0':'') + n; };
+    a.href = url;
+    a.download = 'skin-labels-' + d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 4000);
+  }
+
+  el.next.addEventListener('click', commit);
+  el.skip.addEventListener('click', skip);
+  el.undo.addEventListener('click', undo);
+  el.exportBtn.addEventListener('click', exportJson);
+  el.summaryBtn.addEventListener('click', showDone);
+  el.backBtn.addEventListener('click', function(){ el.done.classList.remove('show'); render(); });
+  el.retry.addEventListener('click', loadImage);
+  el.errSkip.addEventListener('click', skip);
+
+  buildChips();
+  render();
+  window.__labeler = { state:S, data:DATA, counts:counts };
+})();
+</script>
+</body>
+</html>
