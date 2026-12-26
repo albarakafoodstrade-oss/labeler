@@ -99,16 +99,27 @@
   .endbtns{display:flex;gap:10px;margin-top:6px}
   .endbtns .btn{flex:1}
   .note{color:#7f8a99;font-size:12px;line-height:1.6;margin-top:12px}
+
+  .identity{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#151a21;border:1px solid #232a34;border-radius:10px;margin-bottom:8px}
+  .identity label{font-size:12px;color:#a9b3c1;white-space:nowrap}
+  .identity input{min-width:0;flex:1;max-width:180px;background:transparent;border:0;color:#eef1f5;font-family:inherit;font-size:13px;text-align:right;outline:none;user-select:text;touch-action:auto}
+  .identity input:focus{box-shadow:0 1px 0 #4b86ee}
+  .sync-status{margin-top:6px;color:#e7c36a;font-size:11px;line-height:1.4}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <div class="toprow">
+    <div class="identity">
+      <label for="labelerName">اسم المصنّف</label>
+      <input id="labelerName" type="text" maxlength="40" value="مراجع" autocomplete="off" aria-label="اسم المصنّف">
+    </div>
+<div class="toprow">
       <div class="counter" id="counter">…</div>
       <button class="mini" id="summaryBtn">الملخص</button>
     </div>
     <div class="bar"><i id="barFill"></i></div>
+    <div id="syncStatus" class="sync-status" aria-live="polite" style="display:none"></div>
   </header>
 
   <div id="stage">
@@ -151,6 +162,10 @@
   "use strict";
   var DATA = JSON.parse(document.getElementById('data').textContent);
   var KEY = 'skin-labeler-v1';
+  var LABELER_KEY = KEY + '-labeler-name';
+  var CLIENT_ID_KEY = KEY + '-client-id';
+  var SUPABASE_URL = 'https://iowmhytbpwgxtdnwmroi.supabase.co';
+  var SUPABASE_ANON_KEY = 'sb_publishable_htDXLi-3T6TSrnhQTPNh9A_Pq0R0dtJ';
   var LABELS = [
     ['acne','حبوب'],['pigmentation','تصبغات'],['wrinkles','خطوط'],
     ['pores','مسام'],['dark_circles','هالات'],['oily','دهنية'],
@@ -163,6 +178,7 @@
   function ar(n){ return String(n).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
 
   var S = { i:0, drafts:{}, done:{}, skipped:[] };
+  S.pendingUploads = [];
   try {
     var raw = localStorage.getItem(KEY);
     if (raw) {
@@ -172,6 +188,7 @@
         S.drafts = p.drafts || {};
         S.done = p.done || {};
         S.skipped = Array.isArray(p.skipped) ? p.skipped : [];
+        S.pendingUploads = Array.isArray(p.pendingUploads) ? p.pendingUploads : [];
       }
     }
   } catch(e) {}
@@ -201,8 +218,89 @@
     exportBtn: document.getElementById('exportBtn'),
     backBtn: document.getElementById('backBtn'),
     retry: document.getElementById('retry'),
-    errSkip: document.getElementById('errSkip')
+    errSkip: document.getElementById('errSkip'),
+    labelerName: document.getElementById('labelerName'),
+    syncStatus: document.getElementById('syncStatus')
   };
+
+  function newUuid(){
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    var bytes = new Uint8Array(16);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') window.crypto.getRandomValues(bytes);
+    else for (var z=0;z<bytes.length;z++) bytes[z] = Math.floor(Math.random()*256);
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    var h = Array.prototype.map.call(bytes, function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+    return h.slice(0,8) + '-' + h.slice(8,12) + '-' + h.slice(12,16) + '-' + h.slice(16,20) + '-' + h.slice(20);
+  }
+
+  var CLIENT_ID = '';
+  try { CLIENT_ID = localStorage.getItem(CLIENT_ID_KEY) || ''; } catch(e) {}
+  if (!CLIENT_ID) {
+    CLIENT_ID = newUuid();
+    try { localStorage.setItem(CLIENT_ID_KEY, CLIENT_ID); } catch(e) {}
+  }
+  var storedLabeler = '';
+  try { storedLabeler = localStorage.getItem(LABELER_KEY) || ''; } catch(e) {}
+  el.labelerName.value = storedLabeler || 'مراجع';
+  if (!storedLabeler) { try { localStorage.setItem(LABELER_KEY, el.labelerName.value); } catch(e) {} }
+  el.labelerName.addEventListener('input', function(){
+    try { localStorage.setItem(LABELER_KEY, el.labelerName.value); } catch(e) {}
+  });
+
+  function currentLabeler(){
+    return (el.labelerName.value || '').trim().slice(0,40) || 'مراجع';
+  }
+
+  var syncInFlight = false;
+  function updateSyncStatus(message){
+    if (!S.pendingUploads || !S.pendingUploads.length) {
+      el.syncStatus.style.display = 'none';
+      el.syncStatus.textContent = '';
+      return;
+    }
+    el.syncStatus.textContent = message || 'التصنيفات محفوظة على الجهاز، والمزامنة هتتجرب تاني لما تفتح الصفحة.';
+    el.syncStatus.style.display = 'block';
+  }
+
+  function finishQueuedUpload(id){
+    var idx = S.pendingUploads.findIndex(function(row){ return row.id === id; });
+    if (idx >= 0) S.pendingUploads.splice(idx,1);
+    save();
+    syncInFlight = false;
+    if (S.pendingUploads.length) syncPending();
+    else updateSyncStatus();
+  }
+
+  function syncPending(){
+    if (!S.pendingUploads || !S.pendingUploads.length) { updateSyncStatus(); return; }
+    if (syncInFlight) return;
+    if (navigator.onLine === false || typeof fetch !== 'function') { updateSyncStatus(); return; }
+    var row = S.pendingUploads[0];
+    syncInFlight = true;
+    updateSyncStatus('المزامنة جارية…');
+    fetch(SUPABASE_URL + '/rest/v1/labels', {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal'
+      },
+      body: JSON.stringify(row)
+    }).then(function(response){
+      if (response.ok) { finishQueuedUpload(row.id); return; }
+      return response.text().then(function(text){
+        if (response.status === 409 && text.indexOf('23505') !== -1) { finishQueuedUpload(row.id); return; }
+        syncInFlight = false;
+        updateSyncStatus();
+      });
+    }).catch(function(){
+      syncInFlight = false;
+      updateSyncStatus();
+    });
+  }
+
 
   var cur = [];      // selection for the visible image
   var loadingFor = -1;
@@ -319,6 +417,14 @@
     if (!cur.length) return;
     var item = current();
     S.done[item.f] = { labels: cur.slice(), ts: new Date().toISOString() };
+    S.pendingUploads.push({
+      id: newUuid(),
+      image_filename: item.f,
+      image_url: item.u,
+      labels: cur.slice(),
+      labeler: currentLabeler(),
+      client_id: CLIENT_ID
+    });
     delete S.drafts[item.f];
     var si = S.skipped.indexOf(item.f);
     if (si >= 0) S.skipped.splice(si,1);
@@ -326,6 +432,7 @@
     save();
     buzz(12);
     render();
+    syncPending();
   }
 
   function skip(){
@@ -420,6 +527,7 @@
 
   buildChips();
   render();
+  syncPending();
   window.__labeler = { state:S, data:DATA, counts:counts };
 })();
 </script>
