@@ -114,6 +114,10 @@
       <label for="labelerName">اسم المصنّف</label>
       <input id="labelerName" type="text" maxlength="40" value="مراجع" autocomplete="off" aria-label="اسم المصنّف">
     </div>
+    <div class="identity">
+      <label for="syncPassphrase">رمز المزامنة</label>
+      <input id="syncPassphrase" type="password" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="رمز المزامنة" placeholder="أدخله للمزامنة">
+    </div>
 <div class="toprow">
       <div class="counter" id="counter">…</div>
       <button class="mini" id="summaryBtn">الملخص</button>
@@ -220,6 +224,7 @@
     retry: document.getElementById('retry'),
     errSkip: document.getElementById('errSkip'),
     labelerName: document.getElementById('labelerName'),
+    passphrase: document.getElementById('syncPassphrase'),
     syncStatus: document.getElementById('syncStatus')
   };
 
@@ -247,6 +252,7 @@
   el.labelerName.addEventListener('input', function(){
     try { localStorage.setItem(LABELER_KEY, el.labelerName.value); } catch(e) {}
   });
+  el.passphrase.addEventListener('change', function(){ syncPending(); });
 
   function currentLabeler(){
     return (el.labelerName.value || '').trim().slice(0,40) || 'مراجع';
@@ -276,10 +282,17 @@
     if (!S.pendingUploads || !S.pendingUploads.length) { updateSyncStatus(); return; }
     if (syncInFlight) return;
     if (navigator.onLine === false || typeof fetch !== 'function') { updateSyncStatus(); return; }
+    var passphrase = (el.passphrase.value || '').trim();
+    if (!passphrase) { updateSyncStatus('التصنيفات محفوظة على الجهاز. أدخل رمز المزامنة لرفعها.'); return; }
     var row = S.pendingUploads[0];
+    var payload = {
+      id: row.id, image_filename: row.image_filename, image_url: row.image_url,
+      labels: row.labels, labeler: row.labeler, client_id: row.client_id,
+      passphrase: passphrase
+    };
     syncInFlight = true;
     updateSyncStatus('المزامنة جارية…');
-    fetch(SUPABASE_URL + '/rest/v1/labels', {
+    fetch(SUPABASE_URL + '/rest/v1/rpc/submit_label', {
       method: 'POST',
       headers: {
         'apikey': SUPABASE_ANON_KEY,
@@ -287,14 +300,15 @@
         'Content-Type': 'application/json',
         'Prefer': 'return=minimal'
       },
-      body: JSON.stringify(row)
+      body: JSON.stringify({p: payload})
     }).then(function(response){
       if (response.ok) { finishQueuedUpload(row.id); return; }
-      return response.text().then(function(text){
-        if (response.status === 409 && text.indexOf('23505') !== -1) { finishQueuedUpload(row.id); return; }
-        syncInFlight = false;
-        updateSyncStatus();
-      });
+      syncInFlight = false;
+      if (response.status === 401 || response.status === 403) {
+        updateSyncStatus('رمز المزامنة غير صحيح. التصنيفات ما زالت محفوظة على الجهاز.');
+        return;
+      }
+      updateSyncStatus();
     }).catch(function(){
       syncInFlight = false;
       updateSyncStatus();
